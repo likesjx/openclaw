@@ -134,6 +134,54 @@ describe("models-config", () => {
     });
   });
 
+  it("resolves ${AUTH_PROFILE:profileId} apiKey reference from auth store", async () => {
+    await withTempHome(async () => {
+      const { resolveAuthStorePath } = await import("./auth-profiles/paths.js");
+      const { saveJsonFile } = await import("../infra/json-file.js");
+      const authStorePath = resolveAuthStorePath();
+      saveJsonFile(authStorePath, {
+        version: 1,
+        profiles: {
+          "test-provider:default": {
+            type: "api_key",
+            provider: "test-provider",
+            key: "resolved-api-key-from-profile",
+          },
+        },
+      });
+
+      const cfg: OpenClawConfig = {
+        models: {
+          providers: {
+            "test-provider": {
+              baseUrl: "https://api.example.com/v1",
+              api: "openai-completions" as const,
+              apiKey: "${AUTH_PROFILE:test-provider:default}",
+              models: [
+                {
+                  id: "test-model",
+                  name: "Test Model",
+                  reasoning: false,
+                  input: ["text"] as ["text"],
+                  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                  contextWindow: 8192,
+                  maxTokens: 2048,
+                },
+              ],
+            },
+          },
+        },
+      };
+
+      await ensureOpenClawModelsJson(cfg);
+
+      const parsed = await readGeneratedModelsJson<{
+        providers: Record<string, { apiKey?: string }>;
+      }>();
+      expect(parsed.providers["test-provider"]?.apiKey).toBe("resolved-api-key-from-profile");
+    });
+  });
+
   it("refreshes stale explicit moonshot model capabilities from implicit catalog", async () => {
     await withTempHome(async () => {
       const prevKey = process.env.MOONSHOT_API_KEY;

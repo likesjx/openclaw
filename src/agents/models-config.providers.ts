@@ -418,6 +418,24 @@ export function normalizeProviders(params: {
       };
     }
 
+    // Resolve ${AUTH_PROFILE:profileId} references to the actual key from the auth store.
+    // This allows custom provider configs to reference a named auth profile rather than
+    // embedding the key directly, e.g. "apiKey": "${AUTH_PROFILE:google-gemini:default}".
+    const authProfileMatch = /^\$\{AUTH_PROFILE:([^}]+)\}$/.exec(normalizedProvider.apiKey ?? "");
+    if (authProfileMatch) {
+      const cred = authStore.profiles[authProfileMatch[1]];
+      let resolved: string | undefined;
+      if (cred?.type === "api_key") {
+        resolved = cred.key;
+      } else if (cred?.type === "token") {
+        resolved = cred.token;
+      }
+      if (resolved?.trim()) {
+        mutated = true;
+        normalizedProvider = { ...normalizedProvider, apiKey: resolved };
+      }
+    }
+
     // If a provider defines models, pi's ModelRegistry requires apiKey to be set.
     // Fill it from the environment or auth profiles when possible.
     const hasModels =
